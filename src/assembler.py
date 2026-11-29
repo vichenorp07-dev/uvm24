@@ -27,6 +27,19 @@ def parse(text):
     return program
 
 
+def encode(command):
+    """Pack a validated instruction into three little-endian bytes."""
+    a, b = command
+    if a not in OPCODES.values() or not 0 <= b <= MAX_OPERAND:
+        raise ValueError("Invalid instruction fields")
+    return (a | (b << OPCODE_BITS)).to_bytes(COMMAND_SIZE, "little")
+
+
+def assemble(program):
+    """Translate a sequence of instructions into machine code."""
+    return b"".join(map(encode, program))
+
+
 def main():
     """Run the assembler CLI."""
     cli = argparse.ArgumentParser(description=__doc__)
@@ -36,9 +49,11 @@ def main():
     args = cli.parse_args()
     try:
         program = parse(args.source.read_text(encoding='utf-8'))
+        args.output.write_bytes(assemble(program))
+        print(f"Commands: {len(program)}")
         if args.test:
-            for a, b in program:
-                print(f'A={a}, B={b}')
+            for command in program:
+                print(", ".join(f"0x{x:02X}" for x in encode(command)))
     except (OSError, ValueError) as exc:
         cli.error(str(exc))
 

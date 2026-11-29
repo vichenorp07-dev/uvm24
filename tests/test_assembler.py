@@ -24,3 +24,13 @@ class ParserTests(unittest.TestCase):
         for text in ('unknown 1', 'push', 'push -1', 'push 8192', 'load x'):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 parse(text)
+
+
+class EncodingTests(unittest.TestCase):
+    """Verify machine-code output against the specification."""
+
+    def test_bytes(self):
+        """Match all four reference byte sequences."""
+        from src.assembler import assemble
+        expected = bytes.fromhex('E1 9B 01 19 4B 01 9F 5C 01 AE 95 00')
+        self.assertEqual(assemble(EXPECTED), expected)
