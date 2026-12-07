@@ -47,6 +47,19 @@ class MachineTests(unittest.TestCase):
         machine.run()
         self.assertEqual(machine.stack, [0])
 
+    def test_shift(self):
+        machine = machine_for((ROOT / 'alu.asm').read_text())
+        machine.run()
+        self.assertEqual(machine.read(1002), 40)
+        self.assertEqual(machine.stack, [])
+
+    def test_shift_overflow(self):
+        for count, expected in ((31, 1 << 31), (32, 0), (8191, 0)):
+            with self.subTest(count=count):
+                machine = machine_for(f'push 1000\npush {count}\npush 3\nshl 2')
+                machine.run()
+                self.assertEqual(machine.read(1002), expected)
+
     def test_errors(self):
         """Reject truncated binaries, bad opcodes and stack underflow."""
         with self.assertRaises(ValueError):

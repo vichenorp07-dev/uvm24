@@ -5,12 +5,14 @@ from pathlib import Path
 from src.assembler import COMMAND_SIZE, MAX_OPERAND, OPCODE_BITS, OPCODES
 
 OPCODE_MASK = (1 << OPCODE_BITS) - 1
-WORD_BITS = OPCODE_BITS + 13
+INSTRUCTION_BITS = OPCODE_BITS + 13
+DATA_BITS = 32
+DATA_MASK = (1 << DATA_BITS) - 1
 
 
 def decode(word):
     """Decode a machine word into its opcode and operand."""
-    if not 0 <= word < (1 << WORD_BITS):
+    if not 0 <= word < (1 << INSTRUCTION_BITS):
         raise ValueError('Invalid instruction word')
     a, b = word & OPCODE_MASK, (word >> OPCODE_BITS) & MAX_OPERAND
     if a not in OPCODES.values():
@@ -45,7 +47,7 @@ class Machine:
         return self.memory.get(address, 0)
 
     def execute(self, a, b):
-        """Execute one basic command from stage three."""
+        """Execute one decoded instruction."""
         if a == OPCODES['push']:
             self.stack.append(b)
         elif a == OPCODES['load']:
@@ -53,8 +55,13 @@ class Machine:
         elif a == OPCODES['store']:
             value = self.pop()
             self.memory[self.pop() + b] = value
+        elif a == OPCODES['shl']:
+            value = self.pop()
+            count = self.pop()
+            address = self.pop() + b
+            self.memory[address] = (value << count) & DATA_MASK if count < DATA_BITS else 0
         else:
-            raise ValueError('SHL execution is reserved for stage 4')
+            raise ValueError(f'Unknown opcode: {a}')
 
     def run(self):
         """Fetch, decode and execute until the loaded program ends."""
