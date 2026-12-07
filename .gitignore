@@ -1,8 +1,4 @@
 __pycache__/
-*.py[cod]
+*.pyc
 *.bin
 *.csv
-build/
-.venv/
-.idea/
-.vscode/

@@ -1,100 +1,81 @@
-"""Stack-based interpreter with unified word-addressed memory."""
+"""Stack machine with shared byte-addressed memory."""
 import argparse
 import csv
 from pathlib import Path
-from src.assembler import COMMAND_SIZE, MAX_OPERAND, OPCODE_BITS, OPCODES
 
-OPCODE_MASK = (1 << OPCODE_BITS) - 1
-INSTRUCTION_BITS = OPCODE_BITS + 13
-DATA_BITS = 32
-DATA_MASK = (1 << DATA_BITS) - 1
-
-
-def decode(word):
-    """Decode a machine word into its opcode and operand."""
-    if not 0 <= word < (1 << INSTRUCTION_BITS):
-        raise ValueError('Invalid instruction word')
-    a, b = word & OPCODE_MASK, (word >> OPCODE_BITS) & MAX_OPERAND
-    if a not in OPCODES.values():
-        raise ValueError(f'Unknown opcode: {a}')
-    return a, b
+WORD_BYTES = 4
+COMMAND_BYTES = 3
+MASK = (1 << 32) - 1
 
 
 class Machine:
-    """Store code and data in one sparse word-addressed memory."""
+    """Execute instructions in shared code and data memory."""
 
-    def __init__(self, binary):
-        """Load instructions at addresses starting with zero."""
-        if len(binary) % COMMAND_SIZE:
-            raise ValueError('Incomplete instruction')
-        self.memory = {
-            i // COMMAND_SIZE: int.from_bytes(binary[i:i+COMMAND_SIZE],
-                                               'little')
-            for i in range(0, len(binary), COMMAND_SIZE)
-        }
-        self.program_size = len(self.memory)
+    def __init__(self, code):
+        self.memory = bytearray(code)
+        self.code_size = len(code)
         self.stack = []
-        self.pc = 0
 
-    def pop(self):
-        """Remove the top element, rejecting stack underflow."""
-        if not self.stack:
-            raise ValueError('Stack underflow')
-        return self.stack.pop()
+    def ensure(self, address, size):
+        """Extend memory with zeros when necessary."""
+        if address < 0:
+            raise ValueError('Negative address')
+        end = address + size
+        if end > len(self.memory):
+            self.memory.extend(bytes(end - len(self.memory)))
 
     def read(self, address):
-        """Read a word; uninitialized addresses contain zero."""
-        return self.memory.get(address, 0)
+        """Read a 32-bit unsigned word."""
+        self.ensure(address, WORD_BYTES)
+        return int.from_bytes(self.memory[address:address+WORD_BYTES], 'little')
 
-    def execute(self, a, b):
-        """Execute one decoded instruction."""
-        if a == OPCODES['push']:
-            self.stack.append(b)
-        elif a == OPCODES['load']:
-            self.stack.append(self.read(self.pop() + b))
-        elif a == OPCODES['store']:
-            value = self.pop()
-            self.memory[self.pop() + b] = value
-        elif a == OPCODES['shl']:
-            value = self.pop()
-            count = self.pop()
-            address = self.pop() + b
-            self.memory[address] = (value << count) & DATA_MASK if count < DATA_BITS else 0
+    def write(self, address, value):
+        """Write a 32-bit unsigned word."""
+        self.ensure(address, WORD_BYTES)
+        self.memory[address:address+WORD_BYTES] = value.to_bytes(4, 'little')
+
+    def execute(self, opcode, operand):
+        """Execute a single decoded instruction."""
+        if opcode == 97:
+            self.stack.append(operand)
+        elif opcode == 25:
+            self.stack.append(self.read(self.stack.pop() + operand))
+        elif opcode == 31:
+            value = self.stack.pop()
+            self.write(self.stack.pop() + operand, value)
+        elif opcode == 46:
+            first = self.stack.pop()
+            second = self.stack.pop()
+            address = self.stack.pop() + operand
+            value = (first << second) & MASK if second < 32 else 0
+            self.write(address, value)
         else:
-            raise ValueError(f'Unknown opcode: {a}')
+            raise ValueError(f'Unknown opcode {opcode}')
 
     def run(self):
-        """Fetch, decode and execute until the loaded program ends."""
-        while self.pc < self.program_size:
-            command = decode(self.read(self.pc))
-            self.pc += 1
-            self.execute(*command)
-
-    def dump(self, path, start, end):
-        """Write an inclusive address range as CSV."""
-        if not 0 <= start <= end:
-            raise ValueError('Invalid memory range')
-        with path.open('w', newline='', encoding='utf-8') as file:
-            writer = csv.writer(file)
-            writer.writerow(('address', 'value'))
-            for address in range(start, end + 1):
-                writer.writerow((address, self.read(address)))
+        """Fetch, decode and execute until the program ends."""
+        if self.code_size % COMMAND_BYTES:
+            raise ValueError('Incomplete instruction')
+        for pc in range(0, self.code_size, COMMAND_BYTES):
+            word = int.from_bytes(self.memory[pc:pc+COMMAND_BYTES], 'little')
+            self.execute(word & 127, (word >> 7) & 8191)
 
 
 def main():
-    """Run the interpreter CLI and save a memory dump."""
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('binary', type=Path)
-    cli.add_argument('output', type=Path)
-    cli.add_argument('start', type=int)
-    cli.add_argument('end', type=int)
-    args = cli.parse_args()
-    try:
-        machine = Machine(args.binary.read_bytes())
-        machine.run()
-        machine.dump(args.output, args.start, args.end)
-    except (OSError, ValueError) as exc:
-        cli.error(str(exc))
+    """Execute binary and save a CSV word dump."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('dump', type=Path)
+    parser.add_argument('start', type=int)
+    parser.add_argument('end', type=int)
+    args = parser.parse_args()
+    machine = Machine(args.binary.read_bytes())
+    machine.run()
+    with args.dump.open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['address', 'value'])
+        for address in range(args.start, args.end + 1, WORD_BYTES):
+            writer.writerow([address, machine.read(address)])
 
 
 if __name__ == '__main__':
