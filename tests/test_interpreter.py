@@ -60,6 +60,20 @@ class MachineTests(unittest.TestCase):
                 machine.run()
                 self.assertEqual(machine.read(1002), expected)
 
+    def test_vectors(self):
+        cases = (
+            ([1, 4, 12, 32, 80, 192, 448, 1024, 2304], list(range(9))),
+            ([0, 2, 8, 32, 128, 512, 2048, 8192, 32768], [3, *range(8)]),
+            ([2147483648, 0, 2, 6, 16, 40, 96, 224, 512], [31, 32, *range(7)]),
+        )
+        for index, (expected, shift_counts) in enumerate(cases, 1):
+            with self.subTest(vector=index):
+                machine = machine_for((ROOT / f'vector{index}.asm').read_text())
+                machine.run()
+                self.assertEqual([machine.read(i) for i in range(1000, 1009)], expected)
+                self.assertEqual([machine.read(i) for i in range(2000, 2009)], shift_counts)
+                self.assertEqual(machine.stack, [])
+
     def test_errors(self):
         """Reject truncated binaries, bad opcodes and stack underflow."""
         with self.assertRaises(ValueError):
