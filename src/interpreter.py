@@ -59,7 +59,9 @@ class Machine:
             value = self.pop()
             count = self.pop()
             address = self.pop() + b
-            self.memory[address] = (value << count) & DATA_MASK if count < DATA_BITS else 0
+            self.memory[address] = (
+                (value << count) & DATA_MASK if count < DATA_BITS else 0
+            )
         else:
             raise ValueError(f'Unknown opcode: {a}')
 
