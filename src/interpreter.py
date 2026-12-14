@@ -27,12 +27,14 @@ class Machine:
     def read(self, address):
         """Read a 32-bit unsigned word."""
         self.ensure(address, WORD_BYTES)
-        return int.from_bytes(self.memory[address:address+WORD_BYTES], 'little')
+        data = self.memory[address:address + WORD_BYTES]
+        return int.from_bytes(data, 'little')
 
     def write(self, address, value):
         """Write a 32-bit unsigned word."""
         self.ensure(address, WORD_BYTES)
-        self.memory[address:address+WORD_BYTES] = value.to_bytes(4, 'little')
+        data = value.to_bytes(WORD_BYTES, 'little')
+        self.memory[address:address + WORD_BYTES] = data
 
     def execute(self, opcode, operand):
         """Execute a single decoded instruction."""
